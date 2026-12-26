@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plant watering</title>
+<style>
+  :root {
+    --page:#eef3ee; --card:#fff; --ink:#17251c; --soft:#56675b; --line:#d5dfd6;
+    --leaf:#1f6b45; --leaf-ink:#fff; --water:#1767a6; --water-bg:#dcecf8; --stop:#b3321f;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page:#101713; --card:#19231d; --ink:#e7efe9; --soft:#9db0a3; --line:#2d3b32;
+      --leaf:#6cc495; --leaf-ink:#0c1a12; --water:#8cc6f2; --water-bg:#17324a; --stop:#ff9583;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--page); color:var(--ink); font:16px/1.45 system-ui,sans-serif; }
+  main { max-width:460px; margin:0 auto; padding:18px 16px 48px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+  h1 { font-size:20px; margin:0; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
+  #link { font-size:14px; color:var(--soft); display:flex; align-items:center; gap:7px; }
+  #link::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--stop); }
+  #link.ok::before { background:var(--leaf); }
+  #pump.run { background:var(--water-bg); border-color:var(--water); }
+  #big { font-size:34px; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
+  #pump.run #big { color:var(--water); }
+  #sub { color:var(--soft); margin:4px 0 16px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  button { font:inherit; font-weight:600; min-height:46px; padding:0 14px; border-radius:8px;
+           border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--water); outline-offset:2px; }
+  .main { background:var(--leaf); border-color:var(--leaf); color:var(--leaf-ink); }
+  #stop { background:var(--stop); border-color:var(--stop); color:var(--page); width:100%; }
+  .wide { flex:1; }
+  input { font:inherit; min-height:46px; padding:0 10px; border-radius:8px; border:1px solid var(--line);
+          background:var(--page); color:var(--ink); min-width:0; }
+  input[type=number] { width:74px; }
+  input[type=checkbox] { width:22px; min-height:22px; accent-color:var(--leaf); flex:none; }
+  .slot { padding:8px 0; border-bottom:1px solid var(--line); }
+  .slot input[type=time] { flex:1; padding:0 8px; }
+  .slot input[type=number] { width:60px; padding:0 8px; }
+  .slot .del { min-width:40px; font-size:20px; }
+  .slot.off input:not([type=checkbox]) { opacity:.5; }
+  .unit { color:var(--soft); font-size:14px; }
+  .del { padding:0 10px; font-size:14px; font-weight:500; }
+  #slotBtns { margin-top:12px; }
+  #log { list-style:none; margin:0; padding:0; font-size:15px; }
+  #log li { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--line); }
+  #log li:last-child { border:0; }
+  #log span:last-child { color:var(--soft); text-align:right; }
+  #msg { min-height:22px; margin:0 2px 10px; font-size:14px; color:var(--soft); }
+  #msg.bad { color:var(--stop); }
+  #foot button { flex:none; }
+  #loginMsg { color:var(--stop); font-size:14px; margin:10px 0 0; }
+  #loginMsg:empty { display:none; }
+  #foot { font-size:14px; color:var(--soft); display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  form label { display:block; font-size:14px; color:var(--soft); margin-bottom:10px; }
+  form input { width:100%; display:block; margin-top:4px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Plant watering</h1><div id="link" role="status">Not connected</div></header>
+
+  <section id="setup" hidden>
+    <h2>Sign in</h2>
+    <form id="form">
+      <label>Email<input id="user" type="email" required autocapitalize="none" autocomplete="username"></label>
+      <label>Password<input id="pass" required type="password" autocomplete="current-password"></label>
+      <button class="main" style="width:100%">Sign in</button>
+      <p id="loginMsg" role="alert"></p>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <section id="pump">
+      <div id="big">Waiting</div>
+      <div id="sub">Waiting for data from the ESP32</div>
+      <div id="start">
+        <div class="row">
+          <input id="secs" type="number" min="1" max="300" value="30" inputmode="numeric" aria-label="Seconds to water">
+          <span class="unit">sec</span>
+          <button id="go" class="main wide">Water now</button>
+        </div>
+      </div>
+      <button id="stop" hidden>Stop pump</button>
+    </section>
+
+    <p id="msg" role="status"></p>
+
+    <section>
+      <h2>Daily schedule</h2>
+      <div id="slots"></div>
+      <div class="row" id="slotBtns">
+        <button id="add" class="wide">Add time</button>
+        <button id="save" class="main wide" disabled>Save schedule</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recent watering</h2>
+      <ul id="log"><li>No runs recorded yet</li></ul>
+    </section>
+
+    <div id="foot"><span id="info"></span><button id="edit" class="del">Sign out</button></div>
+  </div>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, onValue, set, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+// ============ EDIT THESE: the same two values as in the ESP32 code ============
+const API_KEY = "AIzaSyC7cWvchPyTYIfa6EBDL-BJJES0fqKrofA";
+const DB_URL  = "https://water-planting-87fb9-default-rtdb.asia-southeast1.firebasedatabase.app";
+// ==============================================================================
+
+const app = initializeApp({ apiKey: API_KEY, databaseURL: DB_URL });
+const auth = getAuth(app), db = getDatabase(app);
+const $ = id => document.getElementById(id);
+const SRC = { S:"Schedule", L:"Schedule, late", M:"Web page", B:"Button", N:"No clock" };
+const MAX_SLOTS = 4;
+
+const OFFLINE_AFTER_MS = 45000;                // the ESP32 reports every 15 s
+
+let linked = false, clockOffset = 0, stops = [], state = null;
+let draft = [], edited = false, waiting = null;
+
+function say(text, bad) { $("msg").textContent = text; $("msg").className = bad ? "bad" : ""; }
+const pad = n => String(n).padStart(2, "0");
+const clockText = (h, m) => new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
+
+const serverNow = () => Date.now() + clockOffset;
+const espOnline = () => linked && !!state && serverNow() - state.at < OFFLINE_AFTER_MS;
+
+function readFailed(e) {
+  say(e.code === "PERMISSION_DENIED"
+    ? "Firebase refused access. Check that the email in the database rules matches your sign-in."
+    : "Cannot read the database: " + e.message, true);
+}
+
+function start() {
+  edited = false; draft = []; state = null; drawSlots(); say("");
+  $("setup").hidden = true; $("app").hidden = false;
+  stops = [
+    onValue(ref(db, ".info/connected"), s => { linked = s.val() === true; draw(); }),
+    onValue(ref(db, ".info/serverTimeOffset"), s => { clockOffset = s.val() || 0; draw(); }),
+    onValue(ref(db, "plant/state"), s => {
+      const v = s.val();
+      if (v) {
+        state = { ...v, slots: v.slots || [], log: v.log || [] };   // Firebase drops empty lists
+        if (waiting && waiting.id === state.ack) {
+          const good = waiting.done(state);
+          say(good ? waiting.ok : "The ESP32 received the command but did not apply it.", !good);
+          clearTimeout(waiting.timer); waiting = null;
+        }
+        if (!edited) { draft = state.slots.map(x => ({ ...x })); drawSlots(); }
+      }
+      draw();
+    }, readFailed)
+  ];
+  draw();
+}
+
+function stop() {
+  stops.forEach(f => f()); stops = [];
+  if (waiting) { clearTimeout(waiting.timer); waiting = null; }
+  $("setup").hidden = false; $("app").hidden = true;
+  $("link").className = ""; $("link").textContent = "Signed out";
+}
+
+// Sends a command, then waits for the ESP32 to report that it took effect
+function send(obj, ok, done) {
+  if (!espOnline()) { say("The ESP32 is offline, so the command was not sent.", true); return; }
+  if (waiting) clearTimeout(waiting.timer);
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  set(ref(db, "plant/cmd"), { ...obj, id, at: serverTimestamp() }).catch(readFailed);
+  say("Sent, waiting for the ESP32");
+  waiting = { id, ok, done, timer: setTimeout(() => {
+    waiting = null; say("The ESP32 did not confirm the command. Try again.", true);
+  }, 15000) };
+}
+
+function nextRun() {
+  const now = new Date();
+  let best = null;
+  for (const s of state.slots) {
+    if (!s.en) continue;
+    const d = new Date(now); d.setHours(s.h, s.m, 0, 0);
+    if (d <= now) d.setDate(d.getDate() + 1);
+    if (!best || d < best.d) best = { d, s };
+  }
+  if (!best) return "No daily time is switched on";
+  const day = best.d.getDate() === now.getDate() ? "today" : "tomorrow";
+  return `Next: ${day} at ${clockText(best.s.h, best.s.m)} for ${best.s.s} s`;
+}
+
+function draw() {
+  const live = espOnline();
+  $("link").className = live ? "ok" : "";
+  $("link").textContent = !linked ? "Connecting" : live ? "ESP32 online" : "ESP32 offline";
+  $("go").disabled = !live || !state || state.low;
+  $("save").disabled = !live || !edited;
+  $("add").disabled = !state || draft.length >= MAX_SLOTS;
+  if (!state) return;
+
+  const left = state.on ? Math.max(0, Math.ceil(state.rem - (serverNow() - state.at) / 1000)) : 0;
+  const running = live && state.on && left > 0;
+  $("pump").className = running ? "run" : "";
+  $("big").textContent = running ? `${left} s left` : !live ? "No live data" : state.low ? "Tank low" : "Pump off";
+  $("sub").textContent = running ? "Pump is running"
+    : !live ? "The saved schedule still runs if the ESP32 has power"
+    : state.low ? "Watering is paused until the tank is refilled" : nextRun();
+  $("start").hidden = running; $("stop").hidden = !running;
+  $("secs").max = state.max;
+
+  $("log").replaceChildren(...(state.log.length ? state.log : [null]).map(e => {
+    const li = document.createElement("li");
+    if (!e) { li.textContent = "No runs recorded yet"; return li; }
+    const a = document.createElement("span"), b = document.createElement("span");
+    a.textContent = e.t ? new Date(e.t * 1000).toLocaleString([], { weekday:"short", day:"numeric", month:"short", hour:"numeric", minute:"2-digit" }) : "Time unknown";
+    b.textContent = `${e.s} s, ${SRC[e.src] || e.src}`;
+    li.append(a, b); return li;
+  }));
+  $("info").textContent = "Last update " + new Date(state.at).toLocaleString([], { day:"numeric", month:"short", hour:"numeric", minute:"2-digit" })
+    + `, WiFi ${state.rssi} dBm`;
+}
+
+function markEdited() { edited = true; draw(); }
+
+function drawSlots() {
+  $("slots").replaceChildren(...draft.map((s, i) => {
+    const row = document.createElement("div"); row.className = "row slot" + (s.en ? "" : " off");
+    const en = Object.assign(document.createElement("input"), { type:"checkbox", checked:s.en });
+    en.setAttribute("aria-label", "Time switched on");
+    en.onchange = () => { s.en = en.checked; row.classList.toggle("off", !s.en); markEdited(); };
+    const t = Object.assign(document.createElement("input"), { type:"time", value:`${pad(s.h)}:${pad(s.m)}` });
+    t.setAttribute("aria-label", "Start time");
+    t.oninput = () => { if (t.value) { [s.h, s.m] = t.value.split(":").map(Number); markEdited(); } };
+    const n = Object.assign(document.createElement("input"), { type:"number", min:1, value:s.s, inputMode:"numeric" });
+    n.setAttribute("aria-label", "Seconds to water");
+    n.oninput = () => { s.s = Math.round(Number(n.value)); markEdited(); };
+    const u = document.createElement("span"); u.className = "unit"; u.textContent = "sec";
+    const del = document.createElement("button"); del.className = "del"; del.textContent = "\u00d7"; del.setAttribute("aria-label", "Remove this time");
+    del.onclick = () => { draft.splice(i, 1); drawSlots(); markEdited(); };
+    row.append(en, t, n, u, del); return row;
+  }));
+}
+
+function goodSecs(n) {
+  const max = state ? state.max : 300;
+  if (Number.isInteger(n) && n >= 1 && n <= max) return true;
+  say(`Enter a time from 1 to ${max} seconds.`, true); return false;
+}
+
+$("go").onclick = () => { const s = Number($("secs").value); if (goodSecs(s)) send({ c:"on", s }, "Pump started", x => x.on); };
+$("stop").onclick = () => send({ c:"off" }, "Pump stopped", x => !x.on);
+$("add").onclick = () => { draft.push({ h:18, m:0, s:30, en:true }); drawSlots(); markEdited(); };
+$("save").onclick = () => {
+  if (!draft.every(s => goodSecs(s.s))) return;
+  const key = a => JSON.stringify(a.map(s => [s.h, s.m, s.s, s.en]));
+  const want = key(draft);
+  send({ c:"slots", slots:draft }, "Schedule saved on the ESP32", x => {
+    if (key(x.slots) !== want) return false;
+    if (key(draft) === want) edited = false;
+    return true;
+  });
+};
+$("edit").onclick = () => signOut(auth);
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  $("loginMsg").textContent = "";
+  try {
+    await signInWithEmailAndPassword(auth, $("user").value.trim(), $("pass").value);
+    $("pass").value = "";
+  } catch (err) {
+    $("loginMsg").textContent =
+      ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-login-credentials"].includes(err.code) ? "Wrong email or password."
+      : err.code === "auth/network-request-failed" ? "No internet connection."
+      : (err.code || "").includes("api-key") ? "The API key in this file is not correct."
+      : "Sign-in failed: " + (err.code || err.message);
+  }
+};
+setInterval(() => { if (state && !$("app").hidden) draw(); }, 1000);
+onAuthStateChanged(auth, user => { stop(); if (user) start(); });
+</script>
+</body>
+</html>
